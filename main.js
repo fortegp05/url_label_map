@@ -34,16 +34,6 @@ function svgEl(name, attrs = {}, text) {
   return e;
 }
 
-function truncate(s, n) {
-  return s.length > n ? s.slice(0, n - 1) + '…' : s;
-}
-
-function textWidth(s, size = 13) {
-  let w = 0;
-  for (const ch of s) w += ch.charCodeAt(0) > 255 ? size : size * 0.55;
-  return w;
-}
-
 // ---------- データ ----------
 
 function parseHttpUrl(s) {
@@ -84,65 +74,7 @@ function normalize(raw) {
 
 // ---------- マインドマップのレイアウト ----------
 
-function userRadius() {
-  return Math.min(80, Math.max(40, textWidth(truncate(state.userName, 10), 15) / 2 + 16));
-}
-
-function layout(data, expanded) {
-  const byLabel = new Map();
-  for (const e of data.urls) {
-    for (const l of e.labels) {
-      if (!byLabel.has(l)) byLabel.set(l, []);
-      byLabel.get(l).push(e);
-    }
-  }
-  const names = [...byLabel.keys()].sort((a, b) => a.localeCompare(b, 'ja'));
-  const n = names.length;
-  const R = Math.max(190, (n * 150) / (2 * Math.PI));
-  const labels = new Map();
-  names.forEach((name, i) => {
-    const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-    labels.set(name, { name, count: byLabel.get(name).length, angle: a, x: R * Math.cos(a), y: R * Math.sin(a) });
-  });
-
-  const placed = new Set();
-  const urls = [];
-  const span = Math.min((2 * Math.PI) / Math.max(n, 1), Math.PI / 2) * 0.9;
-  for (const name of names) {
-    if (!expanded.has(name)) continue;
-    const mine = byLabel.get(name).filter((e) => !placed.has(e));
-    mine.forEach((e) => placed.add(e));
-    const k = mine.length;
-    if (!k) continue;
-    const base = labels.get(name).angle;
-    const r = Math.max(R + 210, (28 * k) / span);
-    mine.forEach((e, j) => {
-      const a = k === 1 ? base : base + (j - (k - 1) / 2) * (span / k);
-      urls.push({ entry: e, angle: a, x: r * Math.cos(a), y: r * Math.sin(a) });
-    });
-  }
-
-  const ur = userRadius() + 18;
-  let minX = -ur, maxX = ur, minY = -ur, maxY = ur;
-  const grow = (x0, x1, y0, y1) => {
-    minX = Math.min(minX, x0); maxX = Math.max(maxX, x1);
-    minY = Math.min(minY, y0); maxY = Math.max(maxY, y1);
-  };
-  for (const l of labels.values()) {
-    const w = textWidth(`${l.name} (${l.count})`, 16) + 12;
-    grow(Math.min(l.x - w / 2, l.x - 30), Math.max(l.x + w / 2, l.x + 30), l.y - 32, l.y + 58);
-  }
-  for (const u of urls) {
-    const w = textWidth(urlText(u.entry), 15) + 24;
-    const right = Math.cos(u.angle) >= 0;
-    grow(right ? u.x - 12 : u.x - w, right ? u.x + w : u.x + 12, u.y - 14, u.y + 14);
-  }
-  return { labels, urls, ur: userRadius(), bounds: { minX: minX - 30, minY: minY - 30, maxX: maxX + 30, maxY: maxY + 30 } };
-}
-
-function urlText(entry) {
-  return truncate(entry.title || entry.url, 34);
-}
+// 配置の計算(layout / userRadius / urlText / truncate / textWidth)は layout.js
 
 // ---------- 描画 ----------
 
@@ -162,7 +94,7 @@ function ringNode(parent, x, y, r, color, { open = false, hit = false, spin = tr
 
 function renderMap(target, expanded, { forExport = false } = {}) {
   target.replaceChildren();
-  const L = layout(state.data, expanded);
+  const L = layout(state.data, expanded, state.userName);
   const q = state.query.trim().toLowerCase();
   const matches = (name) => q && name.toLowerCase().includes(q);
   const textStroke = { 'paint-order': 'stroke', stroke: '#0f2a64', 'stroke-width': 4 };
